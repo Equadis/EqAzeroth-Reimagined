@@ -1,0 +1,114 @@
+diff --git a/src/config.cpp b/src/config.cpp
+index 72f2719..04eb577 100644
+--- a/src/config.cpp
++++ b/src/config.cpp
+@@ -268,6 +268,8 @@ void LoadSettings(const wchar_t* ini)
+     s.water.lakeFoam  = Clamp(GetF(kWater, L"lakeFoam", s.water.lakeFoam, ini), 0.0f, 1.0f);
+     s.water.lakeWaves = Clamp(GetF(kWater, L"lakeWaves", s.water.lakeWaves, ini), 0.0f, 1.0f);
+     s.water.rain      = Clamp(GetF(kWater, L"rain", s.water.rain, ini), 0.0f, 2.0f);
++    s.water.rainSplash     = Clamp(GetF(kWater, L"rainSplash", s.water.rainSplash, ini), 0.0f, 1.5f);
++    s.water.rainSplashDist = Clamp(GetF(kWater, L"rainSplashDist", s.water.rainSplashDist, ini), 0.0f, 400.0f);
+     s.water.objectFoam = Clamp(GetF(kWater, L"objectFoam", s.water.objectFoam, ini), 0.0f, 1.0f);
+     s.water.objectFoamWidth = Clamp(GetF(kWater, L"objectFoamWidth", s.water.objectFoamWidth, ini), 0.2f, 3.0f);
+     s.water.foamEdge  = Clamp(GetF(kWater, L"foamEdge", s.water.foamEdge, ini), 0.0f, 0.9f);
+diff --git a/src/config.h b/src/config.h
+index 346ef8e..c51725b 100644
+--- a/src/config.h
++++ b/src/config.h
+@@ -590,6 +590,8 @@ struct WaterSettings
+     float lakeFoam  = 0.3f;      // 0..1: the share of the sea's shore foam it gets (Lake Foam)
+     float lakeWaves = 0.0f;      // 0..1: the share of the sea's swell (Wave Height) it gets (Lake Waves)
+     float rain      = 1.0f;      // 0..2: the rain's rings on the water, while the game rains (Rain on Water); 0 none
++    float rainSplash     = 0.7f;   // 0..1.5: opacity of the game's rain splashes on the ground, 1 = as drawn by the client
++    float rainSplashDist = 60.0f;  // yards: the ground splashes have faded out by this distance from the camera; 0 = no limit
+     float objectFoam = 0.6f;     // 0..1: the drawn foam round objects standing in the water (Object Foam)
+     float objectFoamWidth = 0.8f;  // yards out from an object the foam reaches (Object Foam Width)
+     float foamEdge  = 0.6f;      // 0..0.9: its cut at the water's edge: higher leaves more holes in the youngest
+diff --git a/src/water.cpp b/src/water.cpp
+index 211b6de..1d2bcf0 100644
+--- a/src/water.cpp
++++ b/src/water.cpp
+@@ -4633,6 +4633,7 @@ float4 gLvS : register(c6);        // the level texture's first point (x, y), 1
+ float4 gCamS : register(c7);       // the camera in the world
+ float4 gOp  : register(c8);        // the stage's colour and alpha: 0 texture x colour, 1 texture, 2 colour;
+                                    // z 1 with the depth before the water
++float4 gRain : register(c9);       // EAR: x opacity, y yards at which the splash has faded out (0 = no limit), z the fade's start share
+ struct I { float4 col : COLOR0; float2 uv : TEXCOORD0; };
+ // Yards above the water of the point the world's depth shows at uv (-10000 under no water: dry).
+ float AboveWater(float2 uv)
+@@ -4660,6 +4661,23 @@ float AboveWater(float2 uv)
+     float lv = ws > 0.001 ? dot(w, l) / ws : -10000.0;
+     return A.z - lv;
+ }
++// EAR: 1 up close, 0 from endYd on, smooth in between (starts at startShare * endYd); endYd <= 0.5 means no limit
++float EarSplashFade(float yards, float endYd, float startShare)
++{
++    if (endYd <= 0.5)
++        return 1.0;
++    float s0 = clamp(startShare, 0.0, 0.95) * endYd;
++    return 1.0 - smoothstep(s0, endYd, yards);
++}
++// EAR: yards from the camera of the point the world's depth shows at uv
++float YardsAt(float2 uv)
++{
++    float  raw = tex2Dlod(sDepth, float4(uv, 0, 0)).r;
++    float  d   = min((raw - gZ.x) * gZ.y, 0.99999);
++    float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
++    float4 wp  = ndc.x * gI0 + ndc.y * gI1 + d * gI2 + gI3;
++    return length(wp.xyz / wp.w);
++}
+ float4 main(I i, float2 vpos : VPOS) : COLOR
+ {
+     float4 t = tex2D(sTex, i.uv);
+@@ -4675,7 +4693,10 @@ float4 main(I i, float2 vpos : VPOS) : COLOR
+     h = min(h, AboveWater(uv + float2(0.0,  2.0) * gScr.xy));
+     h = min(h, AboveWater(uv + float2(0.0, -2.0) * gScr.xy));
+     clip(h - 0.1);   // the ground behind it under the water, or the water itself: ours draws the rain there
+-    return float4(rgb, a);
++    // EAR: opacity, and a fade with distance (a far splash is a few pixels of shimmer and costs fill rate for nothing)
++    float fade = EarSplashFade(YardsAt(uv), gRain.y, gRain.z);
++    clip(fade - 0.004);
++    return float4(rgb, a * gRain.x * fade);
+ }
+ )HLSL";
+ 
+@@ -4687,7 +4708,7 @@ float4 main(I i, float2 vpos : VPOS) : COLOR
+         IDirect3DPixelShader9* ps = nullptr;
+         IDirect3DBaseTexture9* tex[3] = {};
+         DWORD samp[3][5] = {};
+-        float c[9 * 4] = {};
++        float c[10 * 4] = {};
+     } g_rainSplashSaved;
+ 
+     constexpr DWORD kRainSplashSamplers[3] = { 12, 13, 14 };
+@@ -4751,9 +4772,9 @@ bool WaterRainSplashBegin(IDirect3DDevice9* dev)
+         for (int k = 0; k < 5; ++k)
+             d->GetSamplerState(dev, kRainSplashSamplers[s], kRainSplashSampStates[k], &sv.samp[s][k]);
+     }
+-    d->GetPixelShaderConstantF(dev, 0, sv.c, 9);
++    d->GetPixelShaderConstantF(dev, 0, sv.c, 10);
+ 
+-    float k[9 * 4] = {};
++    float k[10 * 4] = {};
+     for (int r = 0; r < 4; ++r)
+         for (int c = 0; c < 4; ++c)
+             k[r * 4 + c] = inv.m[r][c];
+@@ -4766,7 +4787,8 @@ bool WaterRainSplashBegin(IDirect3DDevice9* dev)
+     if (under && (FAILED(under->lpVtbl->GetLevelDesc(under, 0, &ud)) || ud.Width != dd.Width || ud.Height != dd.Height))
+         under = nullptr;   // another size: the level test alone
+     k[32] = StageOp(cop, ca1, ca2); k[33] = StageOp(aop, aa1, aa2); k[34] = under ? 1.0f : 0.0f;
+-    d->SetPixelShaderConstantF(dev, 0, k, 9);
++    k[36] = g_cfg.water.rainSplash; k[37] = g_cfg.water.rainSplashDist; k[38] = 0.6f;
++    d->SetPixelShaderConstantF(dev, 0, k, 10);
+     d->SetTexture(dev, kRainSplashSamplers[0], reinterpret_cast<IDirect3DBaseTexture9*>(depth));
+     d->SetTexture(dev, kRainSplashSamplers[1], reinterpret_cast<IDirect3DBaseTexture9*>(g_level));
+     d->SetTexture(dev, kRainSplashSamplers[2], reinterpret_cast<IDirect3DBaseTexture9*>(under));
+@@ -4797,7 +4819,7 @@ void WaterRainSplashEnd(IDirect3DDevice9* dev)
+             d->SetSamplerState(dev, kRainSplashSamplers[s], kRainSplashSampStates[k], sv.samp[s][k]);
+         if (sv.tex[s]) sv.tex[s]->lpVtbl->Release(sv.tex[s]);
+     }
+-    d->SetPixelShaderConstantF(dev, 0, sv.c, 9);
++    d->SetPixelShaderConstantF(dev, 0, sv.c, 10);
+     if (sv.ps) sv.ps->lpVtbl->Release(sv.ps);
+     sv = RainSplashSaved();
+ }

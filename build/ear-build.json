@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "product": "comfyatmos.dll",
+  "ear_version": "0.17.1-alpha+ear.p2.1",
+  "upstream": {
+    "repo": "aloofbit/comfyatmosphere",
+    "tag": "v0.17.1-alpha",
+    "sha": "73bebaaf2439aa17cc7766bb99bf8513f9aa6ade",
+    "licence": "GPL-3.0 (the built DLL and the patches are derivative works: keep the licence)"
+  },
+  "toolchain": {
+    "runner_image": "windows-2022",
+    "generator": "cmake -A Win32 (MSVC v143, static CRT, 32-bit: the 1.12 client is x86)"
+  },
+  "text_patch_order_note": "Order is the order the patches were applied by hand in Phase 1 (HANDOFF_PHASE1.md section 4). shoref rewrites the block reflect wrote, so reflect is reported 'superseded', not 'broken', after the chain.",
+  "steps": [
+    {
+      "id": "dense-grass",
+      "kind": "git-patch",
+      "file": "comfy/0001-dense-grass-copies.patch",
+      "touches": ["src/grass.cpp", "src/config.cpp", "src/comfyatmos.cpp"],
+      "markers": ["gCp0 : register(c22)", "#if COPY"],
+      "status": "compiled in CI on grass-assessment; config test passes; never run in game",
+      "origin": "grass-assessment branch"
+    },
+    {
+      "id": "rain-splash",
+      "kind": "git-patch",
+      "file": "comfy/0002-rain-splash-opacity-distance.patch",
+      "touches": ["src/config.h", "src/config.cpp", "src/water.cpp"],
+      "markers": ["EarSplashFade", "float4 gRain : register(c9)"],
+      "status": "Phase 2: compiled as ps_3_0 and the fade function run on WARP offline; never run in game",
+      "note": "edits kRainSplashPsHlsl, the pixel shader of the rain's main splash draw (client vertex shader, 11-13 draws a frame). New [water] keys rainSplash (opacity) and rainSplashDist (distance fade)."
+    },
+    {"id": "water",    "kind": "text-patch", "script": "tools/patch_comfy_water.py",    "target": "src/water.cpp",  "status": "Phase 1: built; bed colour reported working"},
+    {"id": "shore",    "kind": "text-patch", "script": "tools/patch_comfy_shore.py",    "target": "src/water.cpp",  "status": "Phase 1: built, one frame seen"},
+    {"id": "wavetile", "kind": "text-patch", "script": "tools/patch_comfy_wavetile.py", "target": "src/water.cpp",  "status": "Phase 1: built, not validated"},
+    {"id": "reflect",  "kind": "text-patch", "script": "tools/patch_comfy_reflect.py",  "target": "src/water.cpp",  "superseded_by": "shoref", "status": "Phase 1: confirmed at one view"},
+    {"id": "shoref",   "kind": "text-patch", "script": "tools/patch_comfy_shoref.py",   "target": "src/water.cpp",  "status": "Phase 1: built, not validated"},
+    {"id": "glint",    "kind": "text-patch", "script": "tools/patch_comfy_glint.py",    "target": "src/water.cpp",  "status": "Phase 1: built, not validated"},
+    {"id": "fogfar",   "kind": "text-patch", "script": "tools/patch_comfy_fogfar.py",   "target": "src/volume.cpp", "status": "Phase 1: reported installed, not checked"},
+    {
+      "id": "splash",
+      "kind": "text-patch",
+      "script": "tools/patch_comfy_splash.py",
+      "target": "src/water.cpp",
+      "status": "Phase 1: built",
+      "warning": "edits kSplashPsHlsl (the fixed-function particle form). Comfy's own comments say those particles are not the rain's main splash draw (kRainSplashPsHlsl, vertex-shader built, 11-13 draws a frame). Probably has little visible effect. Kept so the Phase 1 build is reproduced exactly; superseded by comfy/0002 when that is enabled."
+    },
+    {"id": "cloudvol", "kind": "text-patch", "script": "tools/patch_comfy_cloudvol.py", "target": "src/clouds.cpp", "status": "Phase 1: shader pushed; flight parallax unconfirmed"}
+  ],
+  "not_reproduced": [
+    "tools/patch_comfy_fog*.py, patch_comfy_lamp*.py, patch_comfy_lightshape.py, merge_comfy_patches.sh: listed in HANDOFF_PHASE1.md section 7 as living only in other sessions' working trees on the user's machine; they are NOT in any branch of this repository, so they cannot be part of a reproducible build until someone commits them. If the live DLL contains them, a build from this repository will not.",
+    "comfyatmos.dll.mingw-test (a mingw build from source): never run in game; superseded by the MSVC build in CI."
+  ]
+}

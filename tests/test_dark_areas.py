@@ -77,3 +77,12 @@ def test_sharpening_fades_out_in_the_dark():
     v = np.stack([g, g, g, g], 1)
     w = H.run(body(["eq_sharpen_dark_weight"]), "float4 TEST(float4 v){ return eq_sharpen_dark_weight(v.rgb).xxxx; }", v)[:, 0]
     assert w[0] == 0 and w[1] == 0 and np.all(np.diff(w) >= 0) and w[-1] == 1.0
+
+
+def test_very_dark_pixels_are_not_crushed_by_the_ldr_expansion():
+    """pw_expand_ldr used to divide by max(luma, 1e-4): everything under linear 1e-4 (sRGB 0.0125) was darkened, up to 100 percent."""
+    low = np.array([0.002, 0.004, 0.006, 0.008, 0.010, 0.012])
+    out = tone_srgb(grey(low))[:, 0]
+    assert np.max(np.abs(out - low)) <= 0.0015, out
+    old_expand = tone_srgb(grey(low), {"EqDarkRestore": "0.0"})[:, 0]
+    assert np.all(np.abs(old_expand - low) > 0.03), "with the guard off the look layer's floor lifts these (documented behaviour)"

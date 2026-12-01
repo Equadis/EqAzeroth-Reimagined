@@ -153,8 +153,9 @@ float3 pw_expand_ldr(float3 lin)
 {
     float3 x = saturate(lin);
     float y = dot(x, float3(0.2126, 0.7152, 0.0722));
-    float ye = y / max(1.0 - y * HdrExpansion, 1.0 / 64.0);
-    float3 keep_colour = x * (ye / max(y, 1e-4));
+    // ye / y written as the gain itself: dividing by max(y, 1e-4) darkened every pixel below linear 1e-4 (sRGB 0.0125) by up to
+    // 100 percent (the darkest texture detail), measured in tests/test_dark_areas.py
+    float3 keep_colour = x * (1.0 / max(1.0 - y * HdrExpansion, 1.0 / 64.0));
     float3 per_channel = x / max(1.0 - x * HdrExpansion, 1.0 / 64.0);
     return lerp(keep_colour, per_channel, ExpansionPerChannel);
 }

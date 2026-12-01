@@ -1,0 +1,142 @@
+{
+  "daylight_with_tree_shadow": {
+    "input": {
+      "black_level_p01": 0.035581961274147034,
+      "mean_luma": 0.4000033140182495,
+      "detail_in_darks": 0.0018101130845025182,
+      "distinct_dark_levels": 26
+    },
+    "before": {
+      "black_level_p01": 0.051206111907958984,
+      "mean_luma": 0.42642539739608765,
+      "detail_in_darks": 0.0015452217776328325,
+      "distinct_dark_levels": 22
+    },
+    "after": {
+      "black_level_p01": 0.03559311479330063,
+      "mean_luma": 0.4236031174659729,
+      "detail_in_darks": 0.001832295092754066,
+      "distinct_dark_levels": 27
+    }
+  },
+  "deep_shadow_under_overhang": {
+    "input": {
+      "black_level_p01": 0.0403168648481369,
+      "mean_luma": 0.22326205670833588,
+      "detail_in_darks": 0.000592286407481879,
+      "distinct_dark_levels": 9
+    },
+    "before": {
+      "black_level_p01": 0.05218345671892166,
+      "mean_luma": 0.2443552017211914,
+      "detail_in_darks": 0.00018996617291122675,
+      "distinct_dark_levels": 4
+    },
+    "after": {
+      "black_level_p01": 0.040336232632398605,
+      "mean_luma": 0.2428756058216095,
+      "detail_in_darks": 0.0005922032287344337,
+      "distinct_dark_levels": 9
+    }
+  },
+  "cave_with_opening": {
+    "input": {
+      "black_level_p01": 0.022695686668157578,
+      "mean_luma": 0.035089243203401566,
+      "detail_in_darks": 0.00044933377648703754,
+      "distinct_dark_levels": 47
+    },
+    "before": {
+      "black_level_p01": 0.04902859777212143,
+      "mean_luma": 0.053874872624874115,
+      "detail_in_darks": 0.00020747266535181552,
+      "distinct_dark_levels": 40
+    },
+    "after": {
+      "black_level_p01": 0.02269786223769188,
+      "mean_luma": 0.035262878984212875,
+      "detail_in_darks": 0.0004473344888538122,
+      "distinct_dark_levels": 47
+    }
+  },
+  "interior_with_window": {
+    "input": {
+      "black_level_p01": 0.07279059290885925,
+      "mean_luma": 0.14816196262836456,
+      "detail_in_darks": 0.001719348831102252,
+      "distinct_dark_levels": 35
+    },
+    "before": {
+      "black_level_p01": 0.06345953792333603,
+      "mean_luma": 0.13729217648506165,
+      "detail_in_darks": 0.0017727725207805634,
+      "distinct_dark_levels": 37
+    },
+    "after": {
+      "black_level_p01": 0.07266135513782501,
+      "mean_luma": 0.14793042838573456,
+      "detail_in_darks": 0.001704474096186459,
+      "distinct_dark_levels": 35
+    }
+  },
+  "night_moonlit": {
+    "input": {
+      "black_level_p01": 0.0274666678160429,
+      "mean_luma": 0.04218604043126106,
+      "detail_in_darks": 0.0005476404330693185,
+      "distinct_dark_levels": 15
+    },
+    "before": {
+      "black_level_p01": 0.04970342665910721,
+      "mean_luma": 0.05285881459712982,
+      "detail_in_darks": 0.00013944017700850964,
+      "distinct_dark_levels": 5
+    },
+    "after": {
+      "black_level_p01": 0.027470767498016357,
+      "mean_luma": 0.042207635939121246,
+      "detail_in_darks": 0.0005482885171659291,
+      "distinct_dark_levels": 15
+    }
+  },
+  "candlelight": {
+    "input": {
+      "black_level_p01": 0.012315294705331326,
+      "mean_luma": 0.029528528451919556,
+      "detail_in_darks": 0.00048416940262541175,
+      "distinct_dark_levels": 50
+    },
+    "before": {
+      "black_level_p01": 0.04811486974358559,
+      "mean_luma": 0.0529668927192688,
+      "detail_in_darks": 0.00021523451141547412,
+      "distinct_dark_levels": 40
+    },
+    "after": {
+      "black_level_p01": 0.012315607629716396,
+      "mean_luma": 0.029623841866850853,
+      "detail_in_darks": 0.0004836168955080211,
+      "distinct_dark_levels": 50
+    }
+  },
+  "torchlight_corridor": {
+    "input": {
+      "black_level_p01": 0.02015843242406845,
+      "mean_luma": 0.04071297496557236,
+      "detail_in_darks": 0.000864171888679266,
+      "distinct_dark_levels": 48
+    },
+    "before": {
+      "black_level_p01": 0.04874828830361366,
+      "mean_luma": 0.055545009672641754,
+      "detail_in_darks": 0.00039288029074668884,
+      "distinct_dark_levels": 40
+    },
+    "after": {
+      "black_level_p01": 0.02015993371605873,
+      "mean_luma": 0.04076647385954857,
+      "detail_in_darks": 0.0008626427152194083,
+      "distinct_dark_levels": 48
+    }
+  }
+}
