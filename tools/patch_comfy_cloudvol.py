@@ -35,4 +35,5 @@ def main():
     out = b[:loc[0]] + new_text(len(seg)) + b[loc[1]:]
     assert len(out) == len(b)
     open(sys.argv[2], "wb").write(out); print("wrote", sys.argv[2], hashlib.sha256(out).hexdigest()[:16])
-main()
+if __name__ == "__main__":
+    main()

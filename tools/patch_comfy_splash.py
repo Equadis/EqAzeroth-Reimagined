@@ -30,4 +30,5 @@ def main():
     if b.count(ORIGINAL) != 1: raise SystemExit("original text not found exactly once")
     out = b.replace(ORIGINAL, build()); assert len(out) == len(b)
     open(sys.argv[2], "wb").write(out); print("wrote", sys.argv[2], hashlib.sha256(out).hexdigest()[:16])
-main()
+if __name__ == "__main__":
+    main()

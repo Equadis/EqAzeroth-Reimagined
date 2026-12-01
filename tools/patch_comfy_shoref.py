@@ -57,4 +57,5 @@ def main():
     out = out.replace(G_OLD, build_glint())
     assert len(out) == len(b)
     open(sys.argv[2], "wb").write(out); print("wrote", sys.argv[2], hashlib.sha256(out).hexdigest()[:16])
-main()
+if __name__ == "__main__":
+    main()

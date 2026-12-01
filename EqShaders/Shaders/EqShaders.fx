@@ -34,14 +34,30 @@
 #include "PhotonWoW/Sharpen.fxh"
 #include "EqShaders/BlissInspired.fxh"
 #include "EqShaders/Bridge.fxh"
+#include "EqShaders/ToneChain.fxh"
+#include "EqShaders/UIComposite.fxh"
 #if PW_ENABLE_WET
     #include "EqShaders/Wet.fxh"
 #endif
 #include "EqShaders/AntiTile.fxh"
 
+// UI isolation (docs/phase2/UI_ISOLATION.md). Off by default: it needs the EqUILayer add-on, which copies the colour target at the
+// moment the client starts drawing its interface and sets EqPreUIValid. Without the add-on (or with the switch off) nothing changes.
+#ifndef EQ_UI_SNAPSHOT
+    #define EQ_UI_SNAPSHOT 0
+#endif
+#if EQ_UI_SNAPSHOT
+texture EqPreUITex : EQ_PREUI { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA8; };
+sampler EqPreUIS { Texture = EqPreUITex; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; MipFilter = POINT; };
+uniform bool EqPreUIValid < hidden = true; > = false;
+#endif
+
 float4 PS_Prep(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target
 {
     float3 srgb = tex2Dlod(BackBuffer, float4(eq_unstrip(uv), 0, 0)).rgb;   // the bridge pixels are painted over
+#if EQ_UI_SNAPSHOT
+    if (EqPreUIValid) srgb = tex2Dlod(EqPreUIS, float4(uv, 0, 0)).rgb;      // the world as it was before the interface was drawn
+#endif
     float3 lin = pow(max(srgb, 0.0), 2.2);
     lin = pw_expand_ldr(lin);
     return float4(mul(PW_REC709_TO_REC2020, lin), 1.0);
@@ -194,16 +210,8 @@ float4 PS_Composite(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     scene *= Exposure;
     scene *= pw_vignette(uv);
 
-    // Clean-room Bliss-inspired split-toning/contrast is deliberately applied BEFORE the
-    // existing Photon grade+tonemap, so the underlying Photon maths stays intact/selectable.
-    if (DbgLook) scene = eq_fantasy_pre_tonemap(scene);
-    scene = pw_grade_input(scene);
-    scene = pw_tonemap(scene);
-    scene = saturate(mul(PW_REC2020_TO_REC709, scene));
-    scene = pw_grade_output(scene);
-    if (DbgLook) scene = eq_fantasy_post_grade(scene);
-
-    return float4(pw_display_eotf(scene), 1.0);
+    // The whole tone path is one function (ToneChain.fxh) so the offline tests run exactly this code. It includes the dark-area guard.
+    return float4(eq_tone_chain(scene, DbgLook != 0), 1.0);
 }
 
 float4 PS_Final(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target
@@ -219,6 +227,8 @@ float4 PS_Final(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target
         // far texture is not sharpened: sharpening there turns a tiled texture into a shimmering grid (the HUD has no depth: untouched)
         float dfar = pw_depth_at(uv);
         if (!pw_is_sky(dfar)) c = lerp(c, plain, AntiTileFarDetail * smoothstep(50.0, 220.0, dfar));
+        // sharpening amplifies noise and dither in dark pixels: fade it out there
+        c = lerp(plain, c, eq_sharpen_dark_weight(plain));
     }
 #endif
 
@@ -243,7 +253,12 @@ float4 PS_Final(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target
 
     float3 original = tex2Dlod(BackBuffer, float4(eq_unstrip(uv), 0, 0)).rgb;
     float keep = pw_is_sky(pw_depth_at(uv)) ? ProtectDepthless : 0.0;
-    return float4(lerp(original, saturate(c), MasterStrength * (1.0 - keep)), 1.0);
+    float3 result = lerp(original, saturate(c), MasterStrength * (1.0 - keep));
+#if EQ_UI_SNAPSHOT
+    // wherever the interface drew, the client's own pixel: effects were made from the pre-UI copy and never touch it
+    if (EqPreUIValid) result = eq_ui_snapshot_composite(result, tex2Dlod(EqPreUIS, float4(uv, 0, 0)).rgb, original);
+#endif
+    return float4(result, 1.0);
 }
 
 technique EqShaders <
