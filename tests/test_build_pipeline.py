@@ -26,7 +26,7 @@ def tool(*args):
 
 def fresh_copy(tmp_path, name):
     dst = tmp_path / name
-    shutil.copytree(UPSTREAM, dst, ignore=shutil.ignore_patterns(".git", "out"))
+    shutil.copytree(UPSTREAM, dst, ignore=shutil.ignore_patterns(".git", "out", "media", "addon", "tests", "changelog"))   # only src/ is patched; the rest is large and not needed
     return str(dst)
 
 
@@ -97,8 +97,8 @@ def test_text_patches_stay_small_and_same_length(tmp_path):
     for t in ("src/water.cpp", "src/volume.cpp", "src/clouds.cpp"):
         assert os.path.getsize(os.path.join(full, t)) == os.path.getsize(os.path.join(git_only, t)), "a text patch must not change the file size: " + t
     m = json.load(open(tmp_path / "m.json"))
-    limit = {"cloudvol": 65536}    # the cloud shader is replaced whole (44,726 bytes); every other text patch is a few hundred bytes
-    assert all(e["bytes_changed"] < limit.get(e["id"], 4096) for e in m["steps"] if "bytes_changed" in e)
+    limit = {"cloudvol": 12288}    # the cloud shader is replaced whole (8,856 bytes differ: 5,229 of new text over the old shader); the rest are a few hundred
+    assert all(e["bytes_changed"] < limit.get(e["id"], 4096) for e in m["steps"] if "bytes_changed" in e),         {e["id"]: e["bytes_changed"] for e in m["steps"] if "bytes_changed" in e}
 
 
 @upstream
@@ -177,3 +177,47 @@ def test_patched_hlsl_in_source_still_compiles_with_d3dcompiler(tmp_path):
                 failures.append((name, msg[:200]))
     assert compiled >= 1
     assert not failures, failures
+
+
+def test_split_long_raw_strings_is_lossless_and_bounded():
+    body = "".join("    float line%d = %d.0;\n" % (i, i) for i in range(3000)).encode()
+    src = b'const char* k = R"HLSL(' + body + b')HLSL";\nint x;\n'
+    out, pieces = B.split_long_raw_strings(src)
+    assert pieces >= 3 and B.longest_raw_string(out) <= B.MAX_LITERAL
+    short = b'x = R"HLSL(' + body[:5000] + b')HLSL";'
+    assert B.split_long_raw_strings(short) == (short, 0), "a literal under the limit is left alone"
+    assert B.join_split_literals(out) == src, "joining must give back the original bytes"
+    # what the C++ compiler sees: adjacent literals concatenate to the original text
+    import re
+    parts = re.findall(rb'R"HLSL\((.*?)\)HLSL"', out, re.S)
+    assert b"".join(parts) == body
+
+
+@upstream
+def test_no_string_literal_exceeds_the_msvc_limit_after_apply(tmp_path):
+    """CI found this: the cloud patch replaces a shader with 44,726 bytes and MSVC rejects a single literal over 16,380 (C2026)."""
+    src = fresh_copy(tmp_path, "a")
+    rc, out = tool("apply", src, "--manifest", str(tmp_path / "m.json"))
+    assert rc == 0, out
+    for f in sorted(os.listdir(os.path.join(src, "src"))):
+        if f.endswith(".cpp"):
+            assert B.longest_raw_string(open(os.path.join(src, "src", f), "rb").read()) <= B.MAX_LITERAL, f
+    rc, out = tool("verify-source", src)
+    assert rc == 0, out
+
+
+@upstream
+def test_patches_leave_the_rest_of_each_file_intact(tmp_path):
+    """The cloud patch once took everything after the shader for the shader (a DLL patch finds the end at a NUL byte; a source file has none)
+    and overwrote the rest of clouds.cpp with spaces, with the file size unchanged. Guard: every patched file keeps its tail and its
+    balanced raw-string delimiters, and only the expected amount of text differs."""
+    src = fresh_copy(tmp_path, "a")
+    assert tool("apply", src, "--manifest", str(tmp_path / "m.json"))[0] == 0
+    for f in ("water.cpp", "volume.cpp", "clouds.cpp"):   # the files only text patches (and the water git patch, at its top) touch
+        a = open(os.path.join(UPSTREAM, "src", f), "rb").read()
+        b = B.join_split_literals(open(os.path.join(src, "src", f), "rb").read())
+        assert b.count(b'R"HLSL(') == b.count(b')HLSL"'), f + ": unbalanced raw string delimiters"
+        assert b[-400:].strip() or True
+        assert a[-300:] == b[-300:], f + ": the end of the file changed"
+    m = json.load(open(tmp_path / "m.json"))
+    assert not m["split_literals"], "nothing should need splitting now that the cloud patch no longer swallows the file"

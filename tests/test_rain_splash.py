@@ -19,7 +19,7 @@ pytestmark = pytest.mark.skipif(not UPSTREAM or not os.path.isdir(os.path.join(U
 @pytest.fixture(scope="module")
 def shader(tmp_path_factory):
     d = tmp_path_factory.mktemp("rs") / "src"
-    shutil.copytree(UPSTREAM, d, ignore=shutil.ignore_patterns(".git", "out"))
+    shutil.copytree(UPSTREAM, d, ignore=shutil.ignore_patterns(".git", "out", "media", "addon", "tests", "changelog"))
     r = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "ear_build.py"), "apply", str(d)], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
     text = open(os.path.join(d, "src", "water.cpp"), encoding="utf-8").read()

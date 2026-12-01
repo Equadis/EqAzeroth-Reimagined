@@ -47,8 +47,69 @@ def py(script, *args):
     return run(sys.executable, "-I", "-W", "ignore", os.path.join(ROOT, script), *args)
 
 
+RAW_OPEN = b'R"HLSL('
+RAW_CLOSE = b')HLSL"'
+JOIN = b')HLSL"' + bytes([10]) + b'R"HLSL('
+MAX_LITERAL = 16300     # MSVC rejects one string literal over 16,380 bytes (C2026); adjacent literals are joined by the compiler up to 65,535
+MAX_PIECE = 12000       # pieces a too-long literal is cut into (at line ends)
+
+
+def split_long_raw_strings(data):
+    """Split every raw HLSL string longer than MAX_PIECE into adjacent literals at line ends. The compiler concatenates them, so the text
+    in the DLL is byte-identical. Needed because the cloud patch replaces a shader with one of 44,726 bytes."""
+    out, i, pieces = bytearray(), 0, 0
+    while True:
+        a = data.find(RAW_OPEN, i)
+        if a < 0:
+            out += data[i:]
+            break
+        b = data.find(RAW_CLOSE, a)
+        if b < 0:
+            raise SystemExit("unterminated raw string")
+        start = a + len(RAW_OPEN)
+        out += data[i:start]
+        body = data[start:b]
+        while len(body) > MAX_LITERAL:
+            cut = body.rfind(bytes([10]), 0, MAX_PIECE)
+            if cut < 0:
+                raise SystemExit("cannot split a raw string with no line break")
+            out += body[:cut + 1] + JOIN
+            body = body[cut + 1:]
+            pieces += 1
+        out += body + RAW_CLOSE
+        i = b + len(RAW_CLOSE)
+    return bytes(out), pieces
+
+
+def join_split_literals(data):
+    return data.replace(JOIN, b"")
+
+
+def longest_raw_string(data):
+    best, i = 0, 0
+    while True:
+        a = data.find(RAW_OPEN, i)
+        if a < 0:
+            return best
+        b = data.find(RAW_CLOSE, a)
+        best = max(best, b - a - len(RAW_OPEN))
+        i = b + len(RAW_CLOSE)
+
+
 def text_state(step, path):
-    rc, out, err = py(step["script"], "--check", path)
+    """--check of a text patch. On a source file the split literals are joined first, so the same check works on a source tree and a DLL."""
+    import tempfile
+    data = open(path, "rb").read()
+    joined = join_split_literals(data) if path.endswith((".cpp", ".h")) else data
+    if joined != data:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".cpp") as t:
+            t.write(joined)
+        try:
+            rc, out, err = py(step["script"], "--check", t.name)
+        finally:
+            os.unlink(t.name)
+    else:
+        rc, out, err = py(step["script"], "--check", path)
     return out.splitlines()[-1].strip() if out else "error: " + err[-200:]
 
 
@@ -175,6 +236,19 @@ def cmd_apply(args):
             entry["warning"] = s["warning"]
         manifest["steps"].append(entry)
         print("ok    %-10s %s" % (s["id"], s.get("status", "")))
+    # the text patches may have produced raw strings MSVC cannot compile as one literal: split them (the compiler joins them again)
+    manifest["split_literals"] = {}
+    for t in sorted({st["target"] for st in cfg["steps"] if st["kind"] == "text-patch" and st["id"] not in skip}):
+        path = os.path.join(src, t)
+        data = open(path, "rb").read()
+        new, pieces = split_long_raw_strings(data)
+        if pieces:
+            open(path, "wb").write(new)
+            manifest["split_literals"][t] = pieces
+            print("split  %s: %d long raw string piece(s) (MSVC limit 16,380 bytes per literal)" % (t, pieces))
+        if longest_raw_string(open(path, "rb").read()) > MAX_LITERAL:
+            print("FAIL  %s still has a raw string over the MSVC limit" % t)
+            ok = False
     manifest["overlaps"] = find_overlaps(manifest)
     declared = {(x["id"], x["superseded_by"]) for x in cfg["steps"] if x.get("superseded_by")}
     undeclared = [o for o in manifest["overlaps"] if tuple(o) not in declared]

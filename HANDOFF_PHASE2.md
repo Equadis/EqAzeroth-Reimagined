@@ -1,6 +1,6 @@
 # EqAzeroth-Reimagined: Phase 2 handoff (2026-12-01)
 
-**Bottom line:** Phase 2 made the backend reproducible, replaced the HUD approach that hung the game, fixed the dark-area tone path in shader code, put the rain splash on the right shader, and added 46 offline tests that run the real shader text. None of it has run in WoW. Two P1 rain items (lit rain streaks, shelter detection) are root-caused but not built, because they need a live draw capture or a new top-down occlusion map. Start with docs/phase2/STATUS_REPORT.md; the game-side checks are in docs/phase2/IN_GAME_VALIDATION.md.
+**Bottom line:** Phase 2 made the backend reproducible, replaced the HUD approach that hung the game, fixed the dark-area tone path in shader code, put the rain splash on the right shader, and added 49 offline tests that run the real shader text. None of it has run in WoW. Two P1 rain items (lit rain streaks, shelter detection) are root-caused but not built, because they need a live draw capture or a new top-down occlusion map. Start with docs/phase2/STATUS_REPORT.md; the game-side checks are in docs/phase2/IN_GAME_VALIDATION.md.
 
 Safety: no file under `D:\Octowow` was read, written or run; no game process was touched; nothing was deployed or installed. All development happened in a clone and in GitHub Actions. Everything new that touches rendering is off by default or reproduces Phase 1 when switched off (`EqDarkRestore = 0`, `EQ_UI_SNAPSHOT = 0`, `EqUILayer.ini Enabled = 0`, `rainSplash = 1` with `rainSplashDist = 0`).
 
@@ -14,13 +14,13 @@ Status words: **compiled** (built by a real compiler), **offline-tested** (a tes
 | P0 HUD | `addons/EqUILayer/` (snapshot copy at the UI start, no calls into ReShade), `ui_stage.h`, `UIComposite.fxh`, `EQ_UI_SNAPSHOT` wiring in `EqShaders.fx` | detector and compositing maths **offline-tested**; add-on **compiled** x86 with MSVC, never run |
 | P1 dark areas | `ToneChain.fxh` (dark-area guard, sharpening fade), one-line fix in `pw_expand_ldr`, tone path factored into one function | **offline-tested**, **synthetic** previews |
 | P1 rain splash | `comfy/0002-rain-splash-opacity-distance.patch`: `[water] rainSplash`, `rainSplashDist` on the real splash shader | shader **compiled** ps_3_0 (380 to 410 of 512 slots), fade function **offline-tested** |
-| Tests | `tests/` (pytest + a D3D11 WARP compute runner `tests/harness/hlslrun.cpp` + `tests/ui_stage_test.cpp`), `tools/ear_hlsl.py`, `tools/synthetic_previews.py` | 46 pass locally |
+| Tests | `tests/` (pytest + a D3D11 WARP compute runner `tests/harness/hlslrun.cpp` + `tests/ui_stage_test.cpp`), `tools/ear_hlsl.py`, `tools/synthetic_previews.py` | 49 pass locally |
 
 Not changed on purpose: grass, foliage, clouds, water, reflections, atmosphere (only carried into the build), the Photon licence terms, EqUIGate/EqBridge/EqFog (still retired, still in the tree).
 
 ## Results (this machine, Windows 10, MSVC 14.44, D3DCompiler_47, WARP)
 
-- `python -m pytest tests tools/eqgrass tools/test_parse_framelog.py` with `EAR_COMFY_SRC` pointing at the pinned LF checkout: **46 passed**. (Without `EAR_COMFY_SRC` the 13 upstream-dependent tests are skipped, not passed; 33 pass.)
+- `python -m pytest tests tools/eqgrass tools/test_parse_framelog.py` with `EAR_COMFY_SRC` pointing at the pinned LF checkout: **49 passed**. (Without `EAR_COMFY_SRC` the 15 upstream-dependent tests are skipped, not passed; 34 pass.)
 - `tests/build_cpp_tests.ps1` (UI start detector): all passed.
 - `tools/check_hlsl.py EqShaders/Shaders/EqShaders.fx` (every pass entry point as ps_3_0): 43 entry points, 0 failures, in three configurations (default; `EQ_UI_SNAPSHOT=1`; with `PW_ENABLE_WET=1`).
 - `addons/build_msvc.ps1`: `EqUILayer.addon32`, x86 PE, no warnings.
