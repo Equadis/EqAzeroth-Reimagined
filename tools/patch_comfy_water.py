@@ -64,4 +64,5 @@ def main():
     open(dst, "wb").write(out)
     print("wrote", dst, "sha256", hashlib.sha256(out).hexdigest()[:16], "(input sha256", hashlib.sha256(b).hexdigest()[:16] + ")")
 
-main()
+if __name__ == "__main__":
+    main()

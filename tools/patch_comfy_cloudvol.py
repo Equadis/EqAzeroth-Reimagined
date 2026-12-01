@@ -20,7 +20,10 @@ def new_text(seg_len):
 def locate(b):
     i = b.find(START)
     if i < 0 or b.count(START) != 1: return None
-    return i, b.find(b"\x00", i)
+    end = b.find(b"\x00", i)   # in a DLL the shader text ends at its NUL byte
+    if end < 0:                # in the SOURCE (a .cpp raw string) there is no NUL: it ends at the closing delimiter.
+        end = b.find(b')HLSL"', i)   # Without this the whole rest of the file was taken for the shader (found by tests/test_build_pipeline.py).
+    return (i, end) if end > i else None
 def main():
     if len(sys.argv) >= 3 and sys.argv[1] == "--check":
         b = open(sys.argv[2], "rb").read(); loc = locate(b)
@@ -35,4 +38,5 @@ def main():
     out = b[:loc[0]] + new_text(len(seg)) + b[loc[1]:]
     assert len(out) == len(b)
     open(sys.argv[2], "wb").write(out); print("wrote", sys.argv[2], hashlib.sha256(out).hexdigest()[:16])
-main()
+if __name__ == "__main__":
+    main()
