@@ -32,6 +32,15 @@
       "status": "Phase 2: compiled as ps_3_0 and the fade function run on WARP offline; never run in game",
       "note": "edits kRainSplashPsHlsl, the pixel shader of the rain's main splash draw (client vertex shader, 11-13 draws a frame). New [water] keys rainSplash (opacity) and rainSplashDist (distance fade)."
     },
+    {
+      "id": "rain-splash-style",
+      "kind": "git-patch",
+      "file": "comfy/0003-rain-splash-style.patch",
+      "touches": ["src/config.h", "src/config.cpp", "src/water.cpp"],
+      "markers": ["EarSplashShape", "rainSplashStyle"],
+      "status": "Phase 2: BLIND GUESS, off by default. Compiles as ps_3_0 (496 of 512 slots); the quad uv and vertex-alpha-as-age assumptions are unverified; never run in game",
+      "note": "[water] rainSplashStyle (0 = client texture, 1 = procedural ring and droplets), rainSplashCells (atlas cells per side)."
+    },
     {"id": "water",    "kind": "text-patch", "script": "tools/patch_comfy_water.py",    "target": "src/water.cpp",  "status": "Phase 1: built; bed colour reported working"},
     {"id": "shore",    "kind": "text-patch", "script": "tools/patch_comfy_shore.py",    "target": "src/water.cpp",  "status": "Phase 1: built, one frame seen"},
     {"id": "wavetile", "kind": "text-patch", "script": "tools/patch_comfy_wavetile.py", "target": "src/water.cpp",  "status": "Phase 1: built, not validated"},
